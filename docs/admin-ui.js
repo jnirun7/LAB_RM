@@ -22,16 +22,66 @@
       t.classList.add('stack');
     }
   }
-  function revealActiveTab() {
-    var tabs = document.getElementById('tabs'), on = tabs && tabs.querySelector('.tab.on');
-    if (!on || tabs.scrollWidth <= tabs.clientWidth) return;
-    tabs.scrollLeft = on.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2;
+  /* ---- เมนูด้านข้าง: ย่อ/ขยาย (จอกว้าง) และลิ้นชัก (แท็บเล็ต/มือถือ) ---- */
+  var KEY = 'rm_admin_nav_collapsed';
+  var mq = window.matchMedia ? window.matchMedia('(min-width: 1024px)') : { matches: true };
+  var btn, scrim;
+  function isDesktop() { return !!mq.matches; }
+  function load() { try { return localStorage.getItem(KEY) === '1'; } catch (e) { return false; } }
+  function save(v) { try { localStorage.setItem(KEY, v ? '1' : '0'); } catch (e) { /* ไม่เก็บค่าก็ใช้งานได้ */ } }
+  function sync() {
+    var open = isDesktop() ? !document.body.classList.contains('nav-collapsed') : document.body.classList.contains('nav-open');
+    if (btn) {
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      btn.title = open ? 'ซ่อนเมนู' : 'แสดงเมนู';
+      btn.setAttribute('aria-label', btn.title);
+    }
+  }
+  function closeDrawer() { document.body.classList.remove('nav-open'); sync(); }
+  function toggle() {
+    if (isDesktop()) {
+      var c = !document.body.classList.contains('nav-collapsed');
+      document.body.classList.toggle('nav-collapsed', c); save(c);
+    } else {
+      document.body.classList.toggle('nav-open');
+    }
+    sync();
+  }
+  function measure() {
+    var tb = document.querySelector('.topbar');
+    if (tb) document.documentElement.style.setProperty('--tb', tb.offsetHeight + 'px');
+  }
+  function labelTabs() {
+    var tabs = document.querySelectorAll('#tabs .tab');
+    for (var i = 0; i < tabs.length; i++) if (!tabs[i].title) tabs[i].title = (tabs[i].textContent || '').trim();
+  }
+  function buildNav() {
+    var host = document.querySelector('.topbar .in');
+    if (!host || document.getElementById('navToggle')) return;
+    btn = document.createElement('button');
+    btn.id = 'navToggle'; btn.type = 'button'; btn.className = 'navtoggle';
+    btn.setAttribute('aria-controls', 'tabs');
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
+    btn.addEventListener('click', toggle);
+    host.insertBefore(btn, host.firstChild);
+    scrim = document.createElement('div');
+    scrim.className = 'navscrim'; scrim.addEventListener('click', closeDrawer);
+    document.body.appendChild(scrim);
+    var tabsEl = document.getElementById('tabs');
+    if (tabsEl) { tabsEl.setAttribute('role', 'navigation'); tabsEl.setAttribute('aria-label', 'เมนูหลัก'); tabsEl.addEventListener('click', function (e) { if (!isDesktop() && e.target.closest && e.target.closest('.tab')) closeDrawer(); }); }
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && document.body.classList.contains('nav-open')) { closeDrawer(); btn.focus(); } });
+    document.body.classList.toggle('nav-collapsed', load());
+    var onMode = function () { document.body.classList.remove('nav-open'); measure(); sync(); };
+    if (mq.addEventListener) mq.addEventListener('change', onMode); else if (mq.addListener) mq.addListener(onMode);
+    window.addEventListener('resize', measure);
+    if (window.ResizeObserver) new ResizeObserver(measure).observe(document.querySelector('.topbar'));
+    measure(); sync();
   }
   function start() {
     var host = document.getElementById('app');
     if (!host || !window.MutationObserver) return;
-    decorate(document); revealActiveTab();
-    new MutationObserver(function () { decorate(document); revealActiveTab(); }).observe(document.body, { childList: true, subtree: true });
+    buildNav(); decorate(document); labelTabs();
+    new MutationObserver(function () { decorate(document); labelTabs(); }).observe(document.body, { childList: true, subtree: true });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
